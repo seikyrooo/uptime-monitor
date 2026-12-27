@@ -1,0 +1,42 @@
+name: uptime-monitor
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: uptime
+      POSTGRES_USER: uptime
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U uptime -d uptime"]
+      interval: 2s
+      retries: 15
+
+  api:
+    build: ./api
+    environment:
+      DATABASE_URL: postgres://uptime:${POSTGRES_PASSWORD}@db:5432/uptime
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      TZ: ${TZ:-Asia/Jakarta}
+    # Lets checks reach services on this computer as host.docker.internal.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build: ./web
+    ports:
+      - "8100:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  data:
